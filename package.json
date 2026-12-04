@@ -1,0 +1,14 @@
+{
+  "name": "certverify-checker",
+  "version": "1.0.0",
+  "description": "Checks a CertVerify document or proof receipt, using only public data.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": { "certverify-checker": "cli.js" },
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  }
+}

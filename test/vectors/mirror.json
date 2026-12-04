@@ -1,0 +1,10 @@
+{
+  "fHex": "2f6214dae2dfb78233bc4d62236681ffba49bbce7958846bac13def1b41ff12d",
+  "name": "d7c01230d422863d1bbfffb5849083f886ada23b7e8f93d3e2eaba1a618432fa",
+  "keyHex": "4260dc78f95ff541e4bcf3a70893bc3f1a5749dffbb15004230bd8a539bfc627",
+  "ivB64": "AQIDBAUGBwgJCgsM",
+  "plaintext": "{\"code\":\"CERT-AB12CD\"}",
+  "file": "{\"format\":\"certverify-mirror/1\",\"mirroredAt\":\"2026-12-03T07:41:00.000Z\",\"iv\":\"AQIDBAUGBwgJCgsM\",\"data\":\"i9yPQ/u3SzLM3Kb6/uoUbSp17R8exC0CJp49GaNc0zvRn4DOa7A=\"}",
+  "keyId": "b7d70fd4",
+  "sig": "bbBC/lGIskwDo8bunRn6lc8gGDJ+febdDqCBMqtZqfMtTWK53wImhbk64BxhzmMrzAyRf8k677s6pbPLVIxmAg=="
+}

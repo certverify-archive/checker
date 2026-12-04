@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CertVerify proof checker</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f8fafc; --fg: #0f172a; --muted: #64748b; --panel: #ffffff; --line: #cbd5e1; --ok: #15803d; --bad: #b91c1c; --warn: #b45309; --accent: #4f46e5; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0b1120; --fg: #e2e8f0; --muted: #94a3b8; --panel: #111827; --line: #334155; --ok: #4ade80; --bad: #f87171; --warn: #fbbf24; --accent: #818cf8; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 8px; }
+  h2 { font-size: 1.15rem; margin: 0 0 12px; }
+  h3 { font-size: 1rem; font-weight: 700; margin: 16px 0 4px; }
+  h2 + h3 { margin-top: 0; }
+  p { margin: 0 0 16px; }
+  a { color: var(--accent); }
+  .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Header bar: full width, its contents on the 880 px column. One row from 640 px up. */
+  .topbar { background: var(--panel); border-bottom: 1px solid var(--line); min-height: 56px; }
+  .topbar-inner { max-width: 880px; min-height: 56px; margin: 0 auto; padding: 10px 16px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; }
+  @media (min-width: 640px) { .topbar-inner { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; } }
+  .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .brand .icon { width: 22px; height: 22px; color: var(--accent); }
+  .brand-name { font-weight: 700; }
+  .brand-divider { width: 1px; height: 20px; background: var(--line); }
+  .brand-tool { color: var(--muted); }
+  .site-link { font-size: 0.9rem; }
+
+  /* Hero: the title, the intro and three trust points (one row from 640 px up). */
+  .trust-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 640px) { .trust-points { grid-template-columns: repeat(3, 1fr); } }
+  .trust-point { display: flex; gap: 12px; align-items: flex-start; background: var(--panel); border-radius: 10px; padding: 12px 14px; }
+  .trust-point .icon { color: var(--accent); margin-top: 2px; }
+  .trust-point strong { display: block; }
+  .trust-point span { color: var(--muted); font-size: 0.9rem; }
+
+  /* Cards: the form and sections 5 to 8. */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; margin-top: 24px; }
+  @media (max-width: 560px) { .card { padding: 16px; } }
+  .card ol, .card ul { margin: 0; padding-left: 1.4rem; }
+  .card li { margin-bottom: 8px; }
+  .card li:last-child { margin-bottom: 0; }
+  .card > p:last-child { margin-bottom: 0; }
+
+  .pickers { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; margin: 16px 0 12px; }
+  @media (max-width: 560px) { .pickers { grid-template-columns: 1fr; } }
+  .picker { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 16px; background: var(--panel); cursor: pointer; min-width: 0; }
+  .picker.dragging { border-color: var(--accent); }
+  .picker strong { display: block; margin-bottom: 8px; }
+  .picker input { max-width: 100%; }
+  .picker .chosen { display: block; margin-top: 8px; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+  button { font: inherit; padding: 10px 24px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  /* Inside the form card the result area has no box of its own. */
+  #result { margin-top: 24px; padding: 16px; font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #result:empty { display: none; }
+  #result .ok { color: var(--ok); }
+  #result .bad { color: var(--bad); }
+  #result .warn { color: var(--warn); }
+  #result .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: 0.9rem; }
+
+  /* The verdict banner, at the top of the result area, chosen from verify()'s verdict. */
+  .verdict { --tone: var(--muted); margin: 0 0 12px; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--tone); background: color-mix(in srgb, var(--tone) 10%, transparent); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; white-space: normal; }
+  .verdict-valid { --tone: var(--ok); }
+  .verdict-invalid { --tone: var(--bad); }
+  .verdict-incomplete { --tone: var(--warn); }
+  .verdict-nothing_anchored { --tone: var(--muted); }
+  .verdict-not_registered { --tone: var(--bad); }
+  .verdict-not_in_log_yet { --tone: var(--muted); }
+  .verdict-unreachable { --tone: var(--warn); }
+  .verdict-not_in_mirror { --tone: var(--warn); }
+  .verdict-title { display: block; font-size: 1.05rem; font-weight: 700; color: var(--fg); }
+  .verdict-text { margin: 4px 0 0; }
+
+  footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+      <span class="brand-name">CertVerify</span>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-tool">Proof checker</span>
+    </div>
+    <a class="site-link" href="https://www.certverify.app/">certverify.app</a>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <h1>CertVerify proof checker</h1>
+    <p>Choose a CertVerify document to check that it is exactly the registered file, and when it was registered. Your file never leaves this device.</p>
+    <ul class="trust-points">
+      <li class="trust-point">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        <div><strong>Runs in your browser</strong><span>Your files never leave this device.</span></div>
+      </li>
+      <li class="trust-point">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a2 2 0 0 1 2 2V14"/></svg>
+        <div><strong>Public Bitcoin data</strong><span>Dates are confirmed against public Bitcoin block explorers.</span></div>
+      </li>
+      <li class="trust-point">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>
+        <div><strong>Open source</strong><span>Anyone can read the code or run it offline.</span></div>
+      </li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Check a document</h2>
+    <div class="pickers">
+      <label class="picker" id="pdf-zone">
+        <strong>Document (PDF)</strong>
+        <input type="file" id="pdf-file" accept=".pdf,application/pdf">
+        <span class="chosen" id="pdf-name"></span>
+      </label>
+      <label class="picker" id="receipt-zone">
+        <strong>Proof receipt (.json, optional)</strong>
+        <input type="file" id="receipt-file" accept=".json,application/json">
+        <span class="chosen" id="receipt-name"></span>
+      </label>
+    </div>
+    <p class="note">The PDF is all you need: choose the file you were given, not a scan or a printout. The checker sends only its fingerprint (SHA-256) to CertVerify, to fetch the document's public proof, and then checks that proof against public data. Have a proof receipt from the verify page? Add it, and nothing is sent to CertVerify at all.</p>
+    <button type="button" id="check" disabled>Check</button>
+    <div id="result" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="card">
+    <h2>How to check a document</h2>
+    <ol>
+      <li>Choose the document's PDF: the file you were given, not a scan or a printout.</li>
+      <li>Click Check. The checker fetches the document's public proof and checks it against CertVerify's published key and public Bitcoin data. The result appears below the form.</li>
+      <li>Optional: if you saved a proof receipt from the document's verify page ("Download proof receipt"), add it too. Then the check needs nothing from CertVerify.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>What this checker confirms</h2>
+    <ul>
+      <li>The record is CertVerify's: the log summary is signed with one of CertVerify's published keys.</li>
+      <li>The record is in the public log and has not been changed since it was added.</li>
+      <li>The log existed at the date shown: its summary is anchored in the Bitcoin blockchain, and the block is checked against public block explorers (blockstream.info and mempool.space).</li>
+      <li>The file is exactly the registered one, byte for byte, or the registered one with signatures added after it was issued.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Why you can trust the result</h2>
+    <ul>
+      <li>Your file never leaves this device. Without a receipt, the checker sends only the file's fingerprint (SHA-256) to CertVerify, to fetch its public proof; if CertVerify gives no valid proof, it also asks the independent copy at certverify-archive.github.io/proofs for an encrypted copy, by a name derived from the fingerprint. With a receipt, nothing is sent to CertVerify or to the independent copy. The only other requests go to two public Bitcoin block explorers, for block data.</li>
+      <li>You do not have to trust CertVerify's answer: the proof is checked against CertVerify's published key and the Bitcoin blockchain, so a forged or changed proof fails. A saved proof receipt can be checked even if CertVerify is offline.</li>
+      <li>The code is open. Read it, run it from the command line, or use it with your own Bitcoin node.<!-- TRUST_LINKS --></li>
+      <li>If CertVerify ever disappears, this checker keeps working: a copy of it is at certverify-archive.github.io/checker, and an independent, encrypted copy of every document's proof is kept at certverify-archive.github.io/proofs. Choosing the PDF is still all you do. A proof, from CertVerify or from the copy, only shows what was true when it was made: a withdrawal made later may be missing from both.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Good to know</h2>
+    <h3>What is a proof receipt?</h3>
+    <p>A small file (.json) with the document's record and the cryptographic proofs that tie it to CertVerify's public log and to Bitcoin. The checker fetches it for you; download one from the verify page if you want to check without contacting CertVerify.</p>
+    <h3>What if the checker finds no record?</h3>
+    <p>Then this exact file is not one CertVerify registered. Any change gives a different fingerprint: editing, re-saving or printing to a new PDF, or a scan. Open the document's verify page through its QR code to see what is registered, or ask the issuer for the original file.</p>
+    <h3>Does a valid result mean the content is true?</h3>
+    <p>No. It confirms that the file and its record are exactly as registered, by whom and when. It does not judge the content or its legal effect.</p>
+    <h3>What if a check says NOT valid?</h3>
+    <p>Do not rely on the document. Contact the issuer named on it, through contact details you find yourself, not the ones on the document.</p>
+    <h3>How it all fits together</h3>
+    <p>For the whole chain, from issuing to Bitcoin, see <a href="https://certverify.app/how-verification-works/">How verification works</a>.</p>
+  </section>
+
+  <footer>CertVerify proof checker · free and open source (MIT licence)<!-- FOOTER_LINKS --></footer>
+</main>
+<script>
+// The page's own script. build.mjs puts the checker's modules before it, in one scope, so
+// `verify`, `checkPdf`, `lookupFirstLine`, `createExplorerLookup`, `sha256`, `LOG_KEYS`,
+// `CERTVERIFY_API` and `MIRROR_URL` are defined here.
+if (typeof document !== 'undefined') {
+  // Where a PDF-only check asks for the public proof: this site when the script was loaded as a
+  // separate file (the hosted page), CertVerify's address when it is inlined (the offline file and
+  // any copy of it). Read here, while document.currentScript is still set.
+  var apiBase = document.currentScript && document.currentScript.src ? '' : CERTVERIFY_API;
+  (function () {
+    var chosen = { receipt: null, pdf: null };
+    var checkButton = document.getElementById('check');
+    var resultArea = document.getElementById('result');
+
+    // The verdict banner's title and sentence for each verdict that verify() returns.
+    var VERDICTS = {
+      // The valid texts must never contain "✗", "?", "–" or "!": the browser test checks the whole
+      // result area's text against them on a valid result. The other banners may contain them.
+      valid: ['✓ Valid proof', 'The proofs in this receipt check out. Read the lines below for the document\'s status and expiry, and for any points marked to note.'],
+      invalid: ['✗ NOT valid', 'At least one check failed. Do not rely on this document; the line marked ✗ below says why.'],
+      incomplete: ['Could not check completely', 'Some checks could not be completed; the line marked ? below says why. This is not a pass.'],
+      nothing_anchored: ['Not anchored in Bitcoin yet', 'The record is in CertVerify\'s log, but the log has not been anchored in Bitcoin yet. This usually takes up to two days; download a fresh receipt from the verify page later and check it again.'],
+      // Shown instead of nothing_anchored when the checker fetched the receipt itself.
+      nothing_anchored_fetched: ['Not anchored in Bitcoin yet', 'The record is in CertVerify\'s log, but the log has not been anchored in Bitcoin yet. This usually takes up to two days; check the document again later.'],
+      // The answers of a PDF-only check that found no receipt to check.
+      not_registered: ['No record of this file', 'CertVerify has no record of this exact file. If it was changed in any way, even re-saved, its fingerprint no longer matches. Do not rely on it until you have checked it on its verify page (scan its QR code) or with the issuer.'],
+      not_in_log_yet: ['Registered; public proof not ready yet', 'CertVerify has this file on record as {code}, but its public proof is not ready yet: the public log is published once a day and then timestamped by an external service. The verify page already shows its status. Check it here again within a day.'],
+      unreachable: ['Could not reach CertVerify', 'The checker could not fetch the document\'s public proof. Check your connection and try again, or add a saved proof receipt.'],
+      not_in_mirror: ['No copy of this file\'s proof found', 'CertVerify could not be reached, and the independent copy has no proof for this exact file. Either the file was changed, or it was registered too recently to be copied. If you have a saved proof receipt, add it.'],
+    };
+
+    // Ed25519 through WebCrypto: null when this browser cannot check it, false for any other failure.
+    function pageVerifySignature(publicKeyRaw, message, signature) {
+      return (async function () {
+        try {
+          if (!globalThis.crypto || !globalThis.crypto.subtle) return null;
+          var key = await globalThis.crypto.subtle.importKey('raw', publicKeyRaw, { name: 'Ed25519' }, false, ['verify']);
+          return await globalThis.crypto.subtle.verify('Ed25519', key, signature, message);
+        } catch (err) {
+          return err && err.name === 'NotSupportedError' ? null : false;
+        }
+      })();
+    }
+
+    function choose(kind, file) {
+      chosen[kind] = file || null;
+      document.getElementById(kind + '-name').textContent = file ? file.name : '';
+      checkButton.disabled = !(chosen.receipt || chosen.pdf);
+    }
+
+    function setUpPicker(kind) {
+      var zone = document.getElementById(kind + '-zone');
+      var input = document.getElementById(kind + '-file');
+      input.addEventListener('change', function () { choose(kind, input.files && input.files[0]); });
+      zone.addEventListener('dragover', function (e) { e.preventDefault(); zone.classList.add('dragging'); });
+      zone.addEventListener('dragleave', function () { zone.classList.remove('dragging'); });
+      zone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        zone.classList.remove('dragging');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) choose(kind, e.dataTransfer.files[0]);
+      });
+    }
+
+    function classFor(line) {
+      var first = line.charAt(0);
+      if (first === '✓') return 'ok';
+      if (first === '✗') return 'bad';
+      if (first === '!') return 'warn';
+      if (first === '?' || first === '–') return 'muted';
+      return '';
+    }
+
+    function show(lines) {
+      resultArea.textContent = '';
+      lines.forEach(function (line) {
+        var div = document.createElement('div');
+        div.textContent = line;
+        var cls = classFor(line);
+        if (cls) div.className = cls;
+        resultArea.appendChild(div);
+      });
+    }
+
+    // Puts the banner in as the result area's first child, after show() has added the lines.
+    // fetched: the checker fetched the receipt itself; code replaces {code} (null: "this document").
+    function showVerdict(verdict, fetched, code) {
+      var texts = fetched && verdict === 'nothing_anchored' ? VERDICTS.nothing_anchored_fetched : VERDICTS[verdict];
+      if (!texts) return;
+      var banner = document.createElement('div');
+      banner.className = 'verdict verdict-' + verdict;
+      banner.setAttribute('data-testid', 'verdict');
+      var title = document.createElement('strong');
+      title.className = 'verdict-title';
+      title.textContent = texts[0];
+      var sentence = document.createElement('p');
+      sentence.className = 'verdict-text';
+      sentence.textContent = texts[1].replace('{code}', code === null ? 'this document' : code);
+      banner.appendChild(title);
+      banner.appendChild(sentence);
+      resultArea.insertBefore(banner, resultArea.firstChild);
+    }
+
+    // A PDF without a receipt: fetch its public proof by the file's fingerprint (from CertVerify, or
+    // from the independent copy when CertVerify gives no valid proof), then check it with the PDF.
+    async function runPdfOnlyCheck() {
+      try {
+        resultArea.textContent = 'Fetching the document\'s public proof…';
+        var pdfBytes = new Uint8Array(await chosen.pdf.arrayBuffer());
+        var out = await checkPdf(pdfBytes, {
+          sha256: sha256,
+          apiBase: apiBase,
+          fetchFn: function (u) { return fetch(u); },
+          mirrorBase: MIRROR_URL,
+          mirrorOnly: false,
+          verify: verify,
+          verifyOptions: {
+            lookupBlock: createExplorerLookup(),
+            sha256: sha256,
+            keys: LOG_KEYS,
+            verifySignature: pageVerifySignature,
+          },
+        });
+        if (out.kind === 'not_registered') {
+          show(['No record of this exact file was found.']);
+          showVerdict('not_registered', true, null);
+          return;
+        }
+        if (out.kind === 'not_in_log_yet') {
+          show([]);
+          showVerdict('not_in_log_yet', true, out.code);
+          return;
+        }
+        if (out.kind === 'not_in_mirror') {
+          show([]);
+          showVerdict('not_in_mirror', true, null);
+          return;
+        }
+        if (out.kind !== 'checked') {
+          show(['Reason: ' + out.reason + '.']);
+          showVerdict('unreachable', true, null);
+          return;
+        }
+        show([lookupFirstLine(out)].concat(out.result.lines));
+        showVerdict(out.result.verdict, true, null);
+      } catch (err) {
+        show(['Reason: unexpected error.']);
+        showVerdict('unreachable', true, null);
+      }
+    }
+
+    async function runCheck() {
+      if (!chosen.receipt && !chosen.pdf) return;
+      checkButton.disabled = true;
+      if (!chosen.receipt) {
+        try {
+          await runPdfOnlyCheck();
+        } finally {
+          checkButton.disabled = !(chosen.receipt || chosen.pdf);
+        }
+        return;
+      }
+      resultArea.textContent = 'Checking…';
+      try {
+        var text = await chosen.receipt.text();
+        var pdfBytes = chosen.pdf ? new Uint8Array(await chosen.pdf.arrayBuffer()) : undefined;
+        var result = await verify(text, {
+          pdfBytes: pdfBytes,
+          lookupBlock: createExplorerLookup(),
+          sha256: sha256,
+          keys: LOG_KEYS,
+          verifySignature: pageVerifySignature,
+        });
+        show(result.lines);
+        showVerdict(result.verdict, false, null);
+      } catch (err) {
+        show(['✗ This receipt is NOT valid: File is not JSON.']);
+        showVerdict('invalid', false, null);
+      } finally {
+        checkButton.disabled = !(chosen.receipt || chosen.pdf);
+      }
+    }
+
+    setUpPicker('receipt');
+    setUpPicker('pdf');
+    checkButton.addEventListener('click', runCheck);
+  })();
+}
+</script>
+</body>
+</html>
