@@ -33,7 +33,7 @@ export const blockHashFor = (height) => crypto.createHash('sha256').update(`bloc
 
 /**
  * A complete receipt.
- * records: [{ recordId, fileHash, entries: [{ type, expirationDate?, recordedAt? }] }]
+ * records: [{ recordId, fileHash, entries: [{ type, expirationDate?, recordedAt?, issuerDomain? }] }]
  * heights: Bitcoin attestations (one branch each); pending: add a pending attestation too.
  */
 export function buildReceipt({
@@ -54,6 +54,8 @@ export function buildReceipt({
     rec.entries.forEach((e) => {
       const entry = { v: 1, type: e.type, recordId: rec.recordId, code, fileHash: rec.fileHash, recordedAt: e.recordedAt === undefined ? createdAt : e.recordedAt };
       if (e.type === 'registered' || e.type === 'expiry_changed') entry.expirationDate = e.expirationDate === undefined ? null : e.expirationDate;
+      // On any entry type and with any value (even ''), so the tests can build invalid ones too.
+      if (e.issuerDomain !== undefined) entry.issuerDomain = e.issuerDomain;
       entry.nonce = nonceFor(leaves.length);
       const leafHash = entryLeafHash(entry, nodeSha256);
       placed.push({ r, index: leaves.length, entry, leafHash });

@@ -18,7 +18,7 @@ On a document's check page at certverify.app, "Download proof receipt" saves a f
 - that summary (its size, root and time), signed by CertVerify with an Ed25519 key;
 - the summary's OpenTimestamps proof, which ties its root to a Bitcoin block.
 
-It contains no title, names, email addresses or reasons for withdrawal.
+It contains no title, people's names, email addresses or reasons for withdrawal. Documents registered since December 2026 also carry the issuer's verified domain, when it has one.
 
 ## How to use it
 

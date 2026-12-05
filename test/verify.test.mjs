@@ -129,6 +129,50 @@ test('an expired expiry date is reported, and "none" when there is none', async 
   assert.ok((await verify(changed.text, defaultOptions(changed.blocks))).lines.includes('Expiry date in the proof: none.'));
 });
 
+// Design: docs/design/2026-12-05-issuer-domain-in-log-entries.md
+const DOMAIN_LINE = 'Issuer\'s domain in the proof: northwind.example (checked by CertVerify when the document was registered).';
+
+test('the issuer\'s domain in a registered entry is shown right after the registration line', async () => {
+  const { text, blocks } = oneRecord([{ type: 'registered', expirationDate: '2099-01-01', issuerDomain: 'northwind.example' }]);
+  const r = await verify(text, defaultOptions(blocks));
+  assert.equal(r.verdict, 'valid');
+  const at = r.lines.indexOf('This document was registered on or before 2025-12-01 (Bitcoin block 870000).');
+  assert.ok(at > 0);
+  assert.equal(r.lines[at + 1], DOMAIN_LINE);
+  const without = oneRecord();
+  assert.ok(!(await verify(without.text, defaultOptions(without.blocks))).lines.some(l => l.startsWith('Issuer\'s domain')));
+});
+
+test('an issuer\'s domain that is misplaced or malformed makes the receipt invalid', async () => {
+  const cases = [
+    [{ type: 'registered' }, { type: 'revoked', issuerDomain: 'northwind.example' }],
+    [{ type: 'registered', issuerDomain: 'Northwind.Example' }],
+    [{ type: 'registered', issuerDomain: '' }],
+    [{ type: 'registered', issuerDomain: `${'a'.repeat(246)}.example` }],
+  ];
+  assert.equal(cases[3][0].issuerDomain.length, 254);
+  for (const entries of cases) {
+    const { text, blocks } = oneRecord(entries);
+    const r = await verify(text, defaultOptions(blocks));
+    assert.equal(r.verdict, 'invalid', JSON.stringify(entries));
+    assert.ok(r.lines[0].endsWith('.issuerDomain is invalid.'), r.lines[0]);
+  }
+});
+
+test('changing the issuer\'s domain in a receipt crosses the entry', async () => {
+  const { receipt, blocks } = oneRecord([{ type: 'registered', issuerDomain: 'northwind.example' }]);
+  const r = await verify(mutate(receipt, c => { c.records[0].entries[0].entry.issuerDomain = 'other.example'; }), defaultOptions(blocks));
+  assert.equal(r.verdict, 'invalid');
+  assert.equal(r.lines[0], '✗ This receipt is NOT valid: Entry was changed.');
+});
+
+test('no domain line when the registered entry is only pending', async () => {
+  const { text, blocks } = oneRecord([{ type: 'registered', issuerDomain: 'northwind.example' }], { heights: [] });
+  const r = await verify(text, defaultOptions(blocks));
+  assert.equal(r.verdict, 'nothing_anchored');
+  assert.ok(!r.lines.includes(DOMAIN_LINE));
+});
+
 test('a receipt with only pending proofs is "nothing anchored yet", not a pass', async () => {
   const { text, blocks } = oneRecord(undefined, { heights: [] });
   const r = await verify(text, defaultOptions(blocks));

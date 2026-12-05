@@ -83,6 +83,11 @@ function verifyRecordSchema(rec, r) {
     if (carries && !(e.expirationDate === null || (typeof e.expirationDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.expirationDate)))) {
       return `${ep}.expirationDate is invalid`;
     }
+    // Optional, and only in `registered`: the issuer's verified domain when the document was registered.
+    if (verifyHas(e, 'issuerDomain') && !(e.type === 'registered' && typeof e.issuerDomain === 'string'
+      && e.issuerDomain.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e.issuerDomain))) {
+      return `${ep}.issuerDomain is invalid`;
+    }
   }
   return null;
 }
@@ -274,6 +279,9 @@ function verifyResultLines(rec) {
   };
   if (registered.verified) {
     lines.push(`This document was registered on or before ${verifyDay(registered.time)} (Bitcoin block ${registered.height}).`);
+    if (registered.issuerDomain) {
+      lines.push(`Issuer's domain in the proof: ${registered.issuerDomain} (checked by CertVerify when the document was registered).`);
+    }
   } else if (registered.pendingOnly) {
     lines.push('Not yet anchored in Bitcoin; download the receipt again later.');
   } else {
@@ -392,6 +400,7 @@ async function verifyReceipt(text, options) {
         checked.type = item.entry.type;
         checked.carriesExpiry = verifyHas(item.entry, 'expirationDate');
         checked.expirationDate = item.entry.expirationDate;
+        checked.issuerDomain = item.entry.issuerDomain;
         rec.checked.push(checked);
       }
     }
